@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>두근두근 발표 뽑기!</title>
+    <!-- Tailwind CSS 설정 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js 추가 (효과음 용도) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+        body {
+            font-family: 'Jua', sans-serif;
+            background-color: #f0fdf4; /* 연한 초록 배경 */
+        }
+
+        /* 카드 애니메이션 관련 CSS */
+        .card-container {
+            perspective: 1000px;
+        }
+
+        .card {
+            width: 100%;
+            height: 100%;
+            transition: transform 0.8s, box-shadow 0.3s;
+            transform-style: preserve-3d;
+            position: relative;
+            border-radius: 0.75rem;
+        }
+
+        .card.flipped {
+            transform: rotateY(180deg);
+        }
+
+        /* 룰렛 진행 중 빠른 애니메이션 */
+        .card.highlight {
+            transition: transform 0.1s, box-shadow 0.1s;
+            transform: scale(1.15);
+        }
+
+        /* 당첨 카드 튀어나오는 바운스 효과 */
+        .card.winner {
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: scale(1.8) rotateY(180deg);
+            z-index: 50;
+            box-shadow: 0 0 30px rgba(16, 185, 129, 0.8);
+            border-radius: 0.75rem;
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 카드 앞면 (물음표) */
+        .card-front {
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            color: white;
+            font-size: 3rem;
+            border: 3px dashed white;
+        }
+
+        /* 룰렛 선택 시 앞면 색상 변경 */
+        .card.highlight .card-front {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            border-color: #fca5a5;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.8);
+        }
+
+        /* 카드 뒷면 (학생 이름) */
+        .card-back {
+            background: white;
+            color: #1f2937;
+            transform: rotateY(180deg);
+            border: 3px solid #10b981;
+            font-size: 1.5rem;
+            text-align: center;
+            padding: 0.5rem;
+            word-break: keep-all;
+        }
+
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl grid md:grid-cols-2 gap-8 bg-white p-6 rounded-2xl shadow-xl border-t-8 border-green-500">
+        
+        <!-- 왼쪽 패널: 설정 및 입력 -->
+        <div class="flex flex-col gap-4">
+            <h1 class="text-4xl text-green-600 mb-2 text-center md:text-left">🎉 발표자 뽑기</h1>
+            
+            <div class="bg-gray-50 p-4 rounded-xl border border-gray-200">
+                <label for="studentList" class="block text-gray-700 text-lg mb-2">
+                    학생 명단 (쉼표나 줄바꿈으로 구분)
+                </label>
+                <textarea id="studentList" rows="5" 
+                    class="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-green-500 focus:outline-none text-xl resize-none"
+                    placeholder="김철수, 이영희, 박지민..."></textarea>
+                
+                <div class="mt-3 flex items-center justify-between">
+                    <label class="flex items-center space-x-2 cursor-pointer">
+                        <input type="checkbox" id="allowDuplicate" class="w-5 h-5 text-green-600 rounded focus:ring-green-500">
+                        <span class="text-lg text-gray-700">중복 뽑기 허용</span>
+                    </label>
+                    <button id="updateListBtn" class="bg-green-500 hover:bg-green-600 text-white py-2 px-4 rounded-lg text-lg transition-colors shadow-md">
+                        명단 적용
+                    </button>
+                </div>
+            </div>
+
+            <!-- 뽑기 버튼 및 상태 표시 -->
+            <div class="text-center mt-4 flex-grow flex flex-col justify-center">
+                <p id="statusText" class="text-gray-600 text-lg mb-4">명단을 입력하고 적용해주세요.</p>
+                <button id="drawBtn" disabled
+                    class="w-full py-4 bg-yellow-400 hover:bg-yellow-500 text-white text-3xl rounded-xl shadow-lg transform transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                    뽑기 시작!
+                </button>
+                <button id="resetBtn" class="mt-4 text-gray-500 hover:text-red-500 underline text-lg transition-colors">
+                    초기화 (새로 시작)
+                </button>
+            </div>
+        </div>
+
+        <!-- 오른쪽 패널: 카드와 결과 -->
+        <div class="flex flex-col items-center justify-start gap-6 relative w-full overflow-hidden p-2">
+            
+            <!-- 축하 파티클 컨테이너 (결과 나올때만 보임) -->
+            <div id="confetti" class="absolute inset-0 pointer-events-none hidden z-10 overflow-hidden rounded-xl"></div>
+
+            <!-- 여러 장의 카드가 깔리는 그리드 영역 -->
+            <div class="w-full flex-grow flex items-center justify-center min-h-[20rem]">
+                <div id="cardsGrid" class="flex flex-wrap justify-center gap-3 sm:gap-4 max-h-[30rem] overflow-y-auto p-4 w-full relative">
+                    <div class="text-gray-400 text-lg flex items-center h-full">명단을 적용하면 카드가 나타납니다.</div>
+                </div>
+            </div>
+
+            <!-- 뽑힌 학생 목록 -->
+            <div class="w-full bg-blue-50 p-4 rounded-xl border border-blue-200 mt-auto z-20">
+                <h3 class="text-xl text-blue-800 mb-2 flex justify-between items-center">
+                    <span>기록장 (<span id="pickedCount">0</span>명)</span>
+                </h3>
+                <div id="historyList" class="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 bg-white rounded-lg min-h-[3rem]">
+                    <!-- 기록이 여기에 추가됨 -->
+                    <span class="text-gray-400 text-sm italic">아직 뽑힌 사람이 없어요.</span>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- 알림 메시지 모달 -->
+    <div id="alertModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full text-center mx-4 transform scale-95 transition-transform duration-200" id="alertBox">
+            <h3 class="text-2xl text-gray-800 mb-4" id="alertMessage">메시지</h3>
+            <button onclick="closeAlert()" class="bg-green-500 hover:bg-green-600 text-white py-2 px-8 rounded-lg text-lg">확인</button>
+        </div>
+    </div>
+
+    <script>
+        // DOM 요소
+        const studentListInput = document.getElementById('studentList');
+        const updateListBtn = document.getElementById('updateListBtn');
+        const allowDuplicateCheckbox = document.getElementById('allowDuplicate');
+        const drawBtn = document.getElementById('drawBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const statusText = document.getElementById('statusText');
+        
+        const cardsGrid = document.getElementById('cardsGrid');
+        const confettiContainer = document.getElementById('confetti');
+        
+        const historyList = document.getElementById('historyList');
+        const pickedCountSpan = document.getElementById('pickedCount');
+
+        const alertModal = document.getElementById('alertModal');
+        const alertMessage = document.getElementById('alertMessage');
+        const alertBox = document.getElementById('alertBox');
+
+        // 상태 변수
+        let allStudents = [];
+        let availableStudents = [];
+        let pickedStudents = [];
+        let isDrawing = false;
+        let cardElements = []; // 생성된 카드 요소들 저장
+
+        const synth = new Tone.Synth({
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+        }).toDestination();
+        synth.volume.value = -10; // 띡띡 소리 볼륨
+
+        const polySynth = new Tone.PolySynth(Tone.Synth).toDestination();
+        polySynth.volume.value = -5; // 팡파르 소리 볼륨
+
+        // 알림 함수
+        function showAlert(msg) {
+            alertMessage.innerText = msg;
+            alertModal.classList.remove('hidden');
+            setTimeout(() => {
+                alertBox.classList.remove('scale-95');
+                alertBox.classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeAlert() {
+            alertBox.classList.remove('scale-100');
+            alertBox.classList.add('scale-95');
+            setTimeout(() => {
+                alertModal.classList.add('hidden');
+            }, 200);
+        }
+
+        // 명단 파싱 및 적용
+        function applyList(showMsg = true) {
+            const rawText = studentListInput.value;
+            const parsedList = rawText.split(/[\n,\t]+/).map(name => name.trim()).filter(name => name.length > 0);
+            allStudents = [...new Set(parsedList)];
+
+            // 브라우저에 명단 저장 (새로고침해도 유지되도록)
+            localStorage.setItem('picker_studentList', rawText);
+
+            if (allStudents.length === 0) {
+                if(showMsg) showAlert("명단을 한 명 이상 입력해주세요!");
+                drawBtn.disabled = true;
+                statusText.innerText = "명단을 입력하고 적용해주세요.";
+                cardsGrid.innerHTML = '<div class="text-gray-400 text-lg flex items-center h-full">명단을 적용하면 카드가 나타납니다.</div>';
+                return;
+            }
+
+            resetState();
+            if(showMsg) showAlert(`${allStudents.length}명의 명단이 적용되었습니다!`);
+        }
+
+        // 화면에 남은 명단만큼 카드를 바둑판으로 렌더링
+        function renderCards() {
+            cardsGrid.innerHTML = '';
+            cardElements = [];
+            const pool = allowDuplicateCheckbox.checked ? allStudents : availableStudents;
+            
+            if (pool.length === 0) {
+                cardsGrid.innerHTML = '<div class="text-gray-400 text-lg flex items-center h-full">모든 학생이 뽑혔습니다.</div>';
+                return;
+            }
+
+            // 남은 인원수만큼 카드 생성
+            pool.forEach((student) => {
+                const cardContainer = document.createElement('div');
+                cardContainer.className = 'card-container w-16 h-24 sm:w-20 sm:h-28 cursor-pointer group';
+                
+                const card = document.createElement('div');
+                card.className = 'card group-hover:-translate-y-1 transition-transform'; // 살짝 들리는 호버 효과
+                
+                const front = document.createElement('div');
+                front.className = 'card-face card-front';
+                front.innerText = '?';
+                
+                const back = document.createElement('div');
+                back.className = 'card-face card-back flex flex-col justify-center';
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'font-bold text-green-700';
+                nameSpan.innerText = student;
+                back.appendChild(nameSpan);
+                
+                card.appendChild(front);
+                card.appendChild(back);
+                cardContainer.appendChild(card);
+                cardsGrid.appendChild(cardContainer);
+                
+                cardElements.push(card);
+            });
+        }
+
+        // 초기화
+        function resetState() {
+            availableStudents = [...allStudents];
+            pickedStudents = [];
+            isDrawing = false;
+            
+            renderCards();
+            updateStatusText();
+            updateHistoryUI();
+            
+            drawBtn.disabled = false;
+            confettiContainer.classList.add('hidden');
+            confettiContainer.innerHTML = '';
+        }
+
+        // 상태 텍스트 업데이트
+        function updateStatusText() {
+            if (allStudents.length === 0) {
+                statusText.innerText = "명단을 입력하고 적용해주세요.";
+                drawBtn.disabled = true;
+                return;
+            }
+
+            if (allowDuplicateCheckbox.checked) {
+                statusText.innerText = `총 ${allStudents.length}명 중 누굴 뽑을까요? (중복 허용)`;
+            } else {
+                statusText.innerText = `남은 학생: ${availableStudents.length}명 / 총: ${allStudents.length}명`;
+                if (availableStudents.length === 0) {
+                    statusText.innerText = "모든 학생이 한 번씩 뽑혔습니다!";
+                    drawBtn.disabled = true;
+                } else {
+                    drawBtn.disabled = false;
+                }
+            }
+        }
+
+        // 뽑기 실행
+        async function drawStudent() {
+            if (isDrawing || allStudents.length === 0) return;
+            
+            if (!allowDuplicateCheckbox.checked && availableStudents.length === 0) {
+                showAlert("모든 학생이 뽑혔습니다! 새로 시작해주세요.");
+                return;
+            }
+
+            // 브라우저 정책상 사용자 인터랙션 후 오디오 컨텍스트 활성화 필요
+            await Tone.start();
+
+            isDrawing = true;
+            drawBtn.disabled = true;
+            confettiContainer.classList.add('hidden');
+            confettiContainer.innerHTML = '';
+
+            // 이전 당첨 카드가 있다면 리셋하고 남은 명단으로 다시 렌더링
+            renderCards();
+
+            // 약간의 딜레이 후 룰렛 시작
+            setTimeout(startDrawingAnimation, 300);
+        }
+
+        function startDrawingAnimation() {
+            const pool = allowDuplicateCheckbox.checked ? allStudents : availableStudents;
+            const winnerIndex = Math.floor(Math.random() * pool.length);
+            const selectedStudent = pool[winnerIndex];
+
+            let ticks = 0;
+            const maxTicks = 30; // 룰렛 도는 횟수
+            const intervalTime = 100; // 0.1초마다 이동
+
+            const interval = setInterval(() => {
+                // 이전 강조 효과 제거
+                cardElements.forEach(c => c.classList.remove('highlight'));
+                
+                // 랜덤 카드 강조 (실제 당첨 카드와 무관하게 시각적 효과)
+                const randomHighlightIdx = Math.floor(Math.random() * cardElements.length);
+                cardElements[randomHighlightIdx].classList.add('highlight');
+                
+                // 띡띡 효과음 재생
+                try { synth.triggerAttackRelease("C6", "32n"); } catch(e){}
+
+                ticks++;
+                if (ticks >= maxTicks) {
+                    clearInterval(interval);
+                    finishDrawing(winnerIndex, selectedStudent);
+                }
+            }, intervalTime);
+        }
+
+        function finishDrawing(winnerIndex, selectedStudent) {
+            // 모든 강조 효과 제거
+            cardElements.forEach(c => c.classList.remove('highlight'));
+            
+            const winnerCard = cardElements[winnerIndex];
+            
+            // 당첨 팡파르 효과음 재생 (도-미-솔-도)
+            try {
+                const now = Tone.now();
+                polySynth.triggerAttackRelease(["C4", "E4", "G4"], "8n", now);
+                polySynth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "2n", now + 0.2);
+            } catch(e){}
+
+            // 당첨 카드가 화면 중앙 쯤으로 튀어나오며 뒤집히는 애니메이션
+            winnerCard.classList.add('winner');
+
+            setTimeout(() => {
+                createConfetti();
+                
+                // 데이터 업데이트
+                if (!allowDuplicateCheckbox.checked) {
+                    availableStudents.splice(winnerIndex, 1);
+                }
+                pickedStudents.push(selectedStudent);
+                
+                // UI 업데이트
+                updateStatusText();
+                updateHistoryUI();
+                
+                isDrawing = false;
+                if (allowDuplicateCheckbox.checked || availableStudents.length > 0) {
+                    drawBtn.disabled = false;
+                }
+            }, 800); // 카드가 완전히 튀어나오고 뒤집힌 후
+        }
+
+        // 기록장 업데이트
+        function updateHistoryUI() {
+            pickedCountSpan.innerText = pickedStudents.length;
+            
+            if (pickedStudents.length === 0) {
+                historyList.innerHTML = '<span class="text-gray-400 text-sm italic">아직 뽑힌 사람이 없어요.</span>';
+                return;
+            }
+
+            historyList.innerHTML = '';
+            [...pickedStudents].reverse().forEach((student, index) => {
+                const tag = document.createElement('span');
+                if (index === 0) {
+                    tag.className = 'bg-yellow-100 text-yellow-800 border-yellow-300 font-bold';
+                } else {
+                    tag.className = 'bg-gray-100 text-gray-700 border-gray-200';
+                }
+                tag.className += ' px-3 py-1 rounded-full border text-lg shadow-sm animate-fade-in';
+                tag.innerText = student;
+                historyList.appendChild(tag);
+            });
+        }
+
+        // 간단한 색종이 조각 애니메이션 생성
+        function createConfetti() {
+            confettiContainer.classList.remove('hidden');
+            const colors = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6'];
+            
+            for (let i = 0; i < 30; i++) {
+                const confetto = document.createElement('div');
+                confetto.style.position = 'absolute';
+                confetto.style.width = Math.random() * 10 + 5 + 'px';
+                confetto.style.height = Math.random() * 10 + 5 + 'px';
+                confetto.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                
+                // 시작 위치 (카드 영역 중앙쯤)
+                confetto.style.left = '50%';
+                confetto.style.top = '50%';
+                
+                const tx = (Math.random() - 0.5) * 300 + 'px';
+                const ty = (Math.random() - 0.5) * 300 - 100 + 'px';
+                const rot = Math.random() * 360 + 'deg';
+                
+                confetto.animate([
+                    { transform: 'translate(-50%, -50%) rotate(0deg)', opacity: 1 },
+                    { transform: `translate(calc(-50% + ${tx}), calc(-50% + ${ty})) rotate(${rot})`, opacity: 0 }
+                ], {
+                    duration: 1000 + Math.random() * 500,
+                    easing: 'cubic-bezier(.37,0,.63,1)',
+                    fill: 'forwards'
+                });
+
+                confettiContainer.appendChild(confetto);
+            }
+        }
+
+        // 이벤트 리스너 등록
+        updateListBtn.addEventListener('click', () => applyList(true));
+        drawBtn.addEventListener('click', drawStudent);
+        resetBtn.addEventListener('click', () => {
+            if(allStudents.length > 0 && confirm('진행 상황이 초기화됩니다. 계속할까요?')) {
+                resetState();
+            }
+        });
+        
+        allowDuplicateCheckbox.addEventListener('change', () => {
+            // 체크박스 상태도 브라우저에 저장
+            localStorage.setItem('picker_allowDuplicate', allowDuplicateCheckbox.checked);
+            
+            if(allStudents.length > 0) {
+                 updateStatusText();
+                 // 중복 허용 여부가 바뀌면 남은 카드 장수가 달라질 수 있으므로 다시 렌더링
+                 if(!isDrawing) renderCards();
+            }
+        });
+
+        // 카드 클릭으로도 뽑기 가능하게 (이벤트 위임 활용)
+        cardsGrid.addEventListener('click', (e) => {
+            if(!drawBtn.disabled && !isDrawing && e.target.closest('.card-container')) {
+                drawStudent();
+            }
+        });
+
+        // 페이지 로드 시 저장된 데이터 불러오기
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedList = localStorage.getItem('picker_studentList');
+            if (savedList) {
+                studentListInput.value = savedList;
+            }
+
+            const savedDuplicate = localStorage.getItem('picker_allowDuplicate');
+            if (savedDuplicate !== null) {
+                allowDuplicateCheckbox.checked = (savedDuplicate === 'true');
+            }
+
+            // 저장된 명단이 있으면 페이지를 열자마자 자동으로 적용 (시작 시 알림창은 생략)
+            if (studentListInput.value.trim().length > 0) {
+                applyList(false);
+            }
+        });
+
+    </script>
+</body>
+</html>
